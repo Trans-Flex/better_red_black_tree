@@ -15,15 +15,26 @@ RbTree::TreeNode *RbTree::TreeNode::child(Side side) {
     return (side == Side::left) ? this->left : this->right;
 }
 
-Case RbTree::check(TreeNode *node) {
+InsertCase RbTree::checkInsert(TreeNode *node) {
     if (node == nil) {
-        return Case::nodeIsNil;
+        return InsertCase::nodeIsNil;
     }
     if (node->parent == nil) {
-        return Case::nodeIsRoot;
+        return InsertCase::nodeIsRoot;
     }
-    return Case::normal;
+    return InsertCase::normal;
 }
+
+RemoveCase RbTree::checkRemove(TreeNode *node) {
+    if (node == nil)
+        return RemoveCase::nodeIsNil;
+    if (node->parent == nil)
+        return RemoveCase::nodeIsRoot;
+    if (node->color == Color::red)
+        return RemoveCase::nodeIsRed;
+    return RemoveCase::normal;
+}
+
 RbTree::insertContext::insertContext(TreeNode *node) {
     parent = node->parent;
     grandparent = parent->parent;
@@ -41,13 +52,8 @@ RbTree::insertContext::insertContext(TreeNode *node) {
     }
 }
 
-RbTree::removeContext::removeContext(TreeNode *node) {
+RbTree::removeContext::removeContext(TreeNode *node, Side s) {
+    side = s;
     parent = node->parent;
-    if (node == parent->left) {
-        side = Side::left;
-        bro = parent->right;
-    } else {
-        side = Side::right;
-        bro = parent->left;
-    }
+    bro = (side == Side::left) ? parent->right : parent->left;
 }

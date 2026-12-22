@@ -1,7 +1,8 @@
 #pragma once
 
 enum class Color { red, black, none };
-enum class Case { nodeIsNil, nodeIsRoot, normal };
+enum class InsertCase { nodeIsNil, nodeIsRoot, normal };
+enum class RemoveCase { nodeIsNil, nodeIsRoot, nodeIsRed, normal };
 enum class Side { left, right };
 
 constexpr Side oppoSide(Side s) noexcept {
@@ -38,7 +39,7 @@ class RbTree {
         TreeNode *parent;
         TreeNode *bro;
 
-        removeContext(TreeNode *node);
+        removeContext(TreeNode *node, Side s);
     };
 
     static TreeNode _nil;
@@ -52,8 +53,12 @@ class RbTree {
     TreeNode *find(const int v);
 
     void insertFix(TreeNode *node);
-    void removeFix(TreeNode *node);
-    Case check(TreeNode *node);
+    void removeFix(TreeNode *node, Side side);
+    InsertCase checkInsert(TreeNode *node);
+    RemoveCase checkRemove(TreeNode *node);
+
+    bool validateNode(TreeNode *node, TreeNode *parent, long long low,
+                      long long high, int &blackHeight) const;
 
   public:
     static TreeNode *nil;
@@ -61,12 +66,16 @@ class RbTree {
     RbTree();
     ~RbTree();
     RbTree(const RbTree &other);
+    RbTree &operator=(const RbTree &other);
 
     void remove(const int v);
     void insert(const int v);
     void bfsPrint();
     void dfsPrint();
     bool contains(int v);
+
+    int size() const;
+    bool validate() const;
 };
 
 template <typename T> void mySwap(T &a, T &b) {

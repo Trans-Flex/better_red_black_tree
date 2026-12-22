@@ -1,5 +1,6 @@
 #include "Tree.h"
 #include <iostream>
+#include <limits>
 #include <queue>
 #include <stack>
 
@@ -17,6 +18,15 @@ RbTree::RbTree(const RbTree &other) : root(nil) {
             queue.push(curr->right);
         }
     }
+}
+RbTree &RbTree::operator=(const RbTree &other) {
+    if (this == &other) {
+        return *this;
+    }
+
+    RbTree temp(other);
+    mySwap(this->root, temp.root);
+    return *this;
 }
 
 // oprations:
@@ -103,13 +113,14 @@ void RbTree::clear() {
             delete (curr);
         }
     }
+    this->root = nil;
 }
 
 void RbTree::insertFix(TreeNode *node) {
-    switch (check(node)) {
-    case (Case::nodeIsNil):
+    switch (checkInsert(node)) {
+    case (InsertCase::nodeIsNil):
         return;
-    case (Case::nodeIsRoot):
+    case (InsertCase::nodeIsRoot):
         node->color = Color::black;
         return;
     }
@@ -137,36 +148,43 @@ void RbTree::insertFix(TreeNode *node) {
     ctx.grandparent->color = Color::red;
 }
 
-void RbTree::removeFix(TreeNode *node) {
-    switch (check(node)) {
-    case (Case::nodeIsNil):
+void RbTree::removeFix(TreeNode *node, Side side) {
+    switch (checkRemove(node)) {
+    case (RemoveCase::nodeIsNil):
         return;
-    case (Case::nodeIsRoot):
+    case (RemoveCase::nodeIsRed):
+        node->color = Color::black;
+        return;
+    case (RemoveCase::nodeIsRoot):
         node->color = Color::black;
         return;
     }
 
-    removeContext ctx = removeContext(node);
+    removeContext ctx = removeContext(node, side);
     if (ctx.bro->color == Color::red) {
 
         rotate(ctx.parent, ctx.side);
         ctx.parent->color = Color::red;
         ctx.bro->color = Color::black;
-        ctx.bro = ctx.bro->child(ctx.side);
+        ctx.bro = ctx.parent->child(oppoSide(ctx.side));
     }
     if (ctx.bro->left->color == Color::black &&
         ctx.bro->right->color == Color::black) {
-
         ctx.bro->color = Color::red;
-        return removeFix(ctx.parent);
+        Side parentSide = Side::left;
+        if (ctx.parent->parent != nil &&
+            ctx.parent == ctx.parent->parent->right) {
+            parentSide = Side::right;
+        }
+        return removeFix(ctx.parent, parentSide);
     }
     if (ctx.bro->child(ctx.side)->color == Color::red &&
         ctx.bro->child(oppoSide(ctx.side))->color == Color::black) {
-
+        TreeNode *newBro = ctx.bro->child(ctx.side);
         rotate(ctx.bro, oppoSide(ctx.side));
         ctx.bro->color = Color::red;
-        ctx.bro->child(ctx.side)->color = Color::black;
-        ctx.bro = ctx.bro->child(ctx.side);
+        newBro->color = Color::black;
+        ctx.bro = newBro;
     }
 
     rotate(ctx.parent, ctx.side);
@@ -177,37 +195,24 @@ void RbTree::removeFix(TreeNode *node) {
 }
 
 void RbTree::insert(const int v) {
-    TreeNode *node = new TreeNode(v);
-    if (this->root == nil) {
-        this->root = node;
-        node->color = Color::black;
-        return;
-    }
-
-    TreeNode *curr = this->root;
+    TreeNode *curr = root;
+    TreeNode *parent = nil;
     while (curr != nil) {
-        if (curr->value == v) {
-
+        if (curr->value == v)
             return;
-        }
-
-        if (curr->value > v) {
-            if (curr->left == nil) {
-                curr->left = node;
-                node->parent = curr;
-                break;
-            }
-            curr = curr->left;
-        } else {
-            if (curr->right == nil) {
-                curr->right = node;
-                node->parent = curr;
-                break;
-            }
-            curr = curr->right;
-        }
+        parent = curr;
+        curr = (v < curr->value) ? curr->left : curr->right;
     }
 
+    TreeNode *node = new TreeNode(v);
+    node->parent = parent;
+    if (parent == nil) {
+        root = node;
+    } else if (v < parent->value) {
+        parent->left = node;
+    } else {
+        parent->right = node;
+    }
     insertFix(node);
 }
 
@@ -244,13 +249,14 @@ void RbTree::remove(const int v) {
         return;
     }
 
+    Side delSide = (del == del->parent->left) ? Side::left : Side::right;
     replaceNode(del, nil);
 
     if (del->color == Color::red) {
         delete (del);
         return;
     }
-    removeFix(del);
+    removeFix(del, delSide);
     delete (del);
 }
 
@@ -285,3 +291,73 @@ void RbTree::dfsPrint() {
 }
 
 bool RbTree::contains(int v) { return find(v) != nil; }
+
+int RbTree::size() const {
+    int count = 0;
+    std::queue<TreeNode *> queue;
+    queue.push(this->root);
+
+    while (!queue.empty()) {
+        TreeNode *curr = queue.front();
+        queue.pop();
+        if (curr != nil) {
+            ++count;
+            queue.push(curr->left);
+            queue.push(curr->right);
+        }
+    }
+    return count;
+}
+
+bool RbTree::validateNode(TreeNode *node, TreeNode *parent, long long low,
+                          long long high, int &blackHeight) const {
+    if (node == nil) {
+        blackHeight = 1; // 把 nil 也看成一个黑色叶子
+        return true;
+    }
+
+    if (node->parent != parent) {
+        return false;
+    }
+
+    if (node->value <= low || node->value >= high) {
+        return false; // 不满足二叉搜索树的大小关系
+    }
+
+    if (node->color == Color::red) {
+        if (node->left != nil && node->left->color == Color::red) {
+            return false;
+        }
+        if (node->right != nil && node->right->color == Color::red) {
+            return false;
+        }
+    }
+
+    int leftBlack = 0, rightBlack = 0;
+
+    if (!validateNode(node->left, node, low, node->value, leftBlack) ||
+        !validateNode(node->right, node, node->value, high, rightBlack)) {
+        return false;
+    }
+
+    if (leftBlack != rightBlack) {
+        return false; // 左右路径的黑高不一样
+    }
+
+    blackHeight = leftBlack + (node->color == Color::black ? 1 : 0);
+    return true;
+}
+
+bool RbTree::validate() const {
+    if (this->root == nil) {
+        return true;
+    }
+
+    if (this->root->parent != nil || this->root->color != Color::black) {
+        return false;
+    }
+
+    int blackHeight = 0;
+    return validateNode(this->root, nil, std::numeric_limits<long long>::min(),
+                        std::numeric_limits<long long>::max(), blackHeight);
+}
